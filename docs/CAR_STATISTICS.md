@@ -8,7 +8,7 @@ In Firebase Console → Firestore Database → `cars` → the car document, add 
 
 Deploy the updated backend to return this field, install the updated Android app, and tap **Refresh cars**. The value is cached for offline use. Existing cars without it remain compatible, and invalid provisioned values are treated as unconfigured by the API. Backup/export and restore preserve the optional field; older backups remain valid.
 
-The app upgrades Room from version 1 to 2 by adding a nullable column. It preserves existing cars, pending/failed fuelings, and refresh timestamps; clearing app data is not required.
+The range field was introduced in Room migration 1 → 2. Current builds also apply migration 2 → 3 for fueling edits. Both migrations preserve existing cars, pending/failed fuelings, and refresh timestamps; clearing app data is not required.
 
 ## Consumption
 

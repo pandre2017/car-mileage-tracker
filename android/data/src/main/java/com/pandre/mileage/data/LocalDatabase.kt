@@ -1,5 +1,6 @@
 package com.pandre.mileage.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -31,6 +32,8 @@ data class EntryEntity(
     val createdByUid: String,
     val state: String = "PENDING",
     val error: String? = null,
+    @ColumnInfo(defaultValue = "'CREATE'") val operation: String = "CREATE",
+    val pendingByUid: String? = null,
 )
 
 @Entity(tableName = "refreshes")
@@ -45,6 +48,12 @@ interface MileageDao {
 
     @Query("SELECT * FROM entries WHERE state = 'PENDING' ORDER BY fuelDate")
     suspend fun pending(): List<EntryEntity>
+
+    @Query("SELECT * FROM entries WHERE id = :id LIMIT 1")
+    suspend fun entry(id: String): EntryEntity?
+
+    @Query("SELECT * FROM entries WHERE carId = :carId AND state != 'SYNCED'")
+    suspend fun unsynced(carId: String): List<EntryEntity>
 
     @Query("SELECT * FROM entries WHERE carId = :carId AND fuelDate = :date LIMIT 1")
     suspend fun onDate(carId: String, date: String): EntryEntity?
@@ -76,20 +85,32 @@ interface MileageDao {
     @Transaction
     suspend fun replaceHistory(carId: String, entries: List<EntryEntity>) {
         clearSynced(carId)
-        putEntries(entries)
+        val localIds = unsynced(carId).map { it.id }.toSet()
+        putEntries(entries.filterNot { it.id in localIds })
         putRefresh(RefreshEntity(carId, System.currentTimeMillis()))
     }
 }
 
 @Database(
     entities = [CarEntity::class, EntryEntity::class, RefreshEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class LocalDatabase : RoomDatabase() {
     abstract fun dao(): MileageDao
 
     companion object {
+        val MIGRATION_2_3 =
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE entries ADD COLUMN operation TEXT NOT NULL DEFAULT 'CREATE'"
+                    )
+                    db.execSQL("ALTER TABLE entries ADD COLUMN pendingByUid TEXT")
+                    db.execSQL("UPDATE entries SET operation = 'UPDATE' WHERE state = 'SYNCED'")
+                }
+            }
+
         val MIGRATION_1_2 =
             object : Migration(1, 2) {
                 override fun migrate(db: SupportSQLiteDatabase) {

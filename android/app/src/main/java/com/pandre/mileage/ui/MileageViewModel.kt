@@ -12,6 +12,7 @@ import com.pandre.mileage.domain.MileageException
 import com.pandre.mileage.domain.MileageProblem
 import com.pandre.mileage.domain.NewFuelEntry
 import com.pandre.mileage.domain.usecase.AddFuelEntryUseCase
+import com.pandre.mileage.domain.usecase.EditFuelEntryUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarHistoryUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarStatisticsUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarsUseCase
@@ -35,6 +36,7 @@ data class MileageUiState(
     val message: String? = null,
     val blocked: Boolean = false,
     val editing: Boolean = false,
+    val editingEntry: FuelEntry? = null,
 ) {
     val totals: FuelTotals
         get() = FuelTotals.from(entries)
@@ -47,6 +49,7 @@ class MileageViewModel(
     private val refreshCarHistory: RefreshCarHistoryUseCase,
     private val addFuelEntry: AddFuelEntryUseCase,
     private val observeCarStatistics: ObserveCarStatisticsUseCase,
+    private val editFuelEntry: EditFuelEntryUseCase,
     private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(MileageUiState(selectedCarId = savedState["carId"]))
@@ -80,6 +83,7 @@ class MileageViewModel(
                     statistics = CarStatistics(),
                     refreshedAt = null,
                     editing = false,
+                    editingEntry = null,
                 )
             }
             observeHistory(id)
@@ -93,27 +97,34 @@ class MileageViewModel(
     }
 
     fun openEntry() {
-        mutableState.update { it.copy(editing = true, message = null) }
+        mutableState.update { it.copy(editing = true, editingEntry = null, message = null) }
     }
 
     fun dismissEntry() {
-        if (!state.value.loading) mutableState.update { it.copy(editing = false, message = null) }
+        if (!state.value.loading)
+            mutableState.update { it.copy(editing = false, editingEntry = null, message = null) }
     }
 
-    fun add(date: String, odometer: String, liters: String, total: String) {
+    fun editEntry(entry: FuelEntry) {
+        if (state.value.loading || entry.carId != state.value.selectedCarId) return
+        mutableState.update { it.copy(editing = true, editingEntry = entry, message = null) }
+    }
+
+    fun save(date: String, odometer: String, liters: String, total: String) {
         if (state.value.loading) return
+        val carId = state.value.selectedCarId
+        val editing = state.value.editingEntry
         runOperation {
-            val carId = state.value.selectedCarId ?: error("Select a car.")
-            addFuelEntry(
+            val input =
                 NewFuelEntry(
-                    carId,
+                    carId ?: error("Select a car."),
                     date,
                     odometer.toLongOrNull() ?: error("Enter a whole odometer reading."),
                     Amounts.parseHundredths(liters),
                     Amounts.parseHundredths(total),
                 )
-            )
-            mutableState.update { it.copy(editing = false) }
+            if (editing == null) addFuelEntry(input) else editFuelEntry(editing.id, input)
+            mutableState.update { it.copy(editing = false, editingEntry = null) }
         }
     }
 

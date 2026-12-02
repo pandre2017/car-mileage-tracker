@@ -92,26 +92,69 @@ class DefaultMileageRepository(
         }
     }
 
+    override suspend fun edit(entryId: String, entry: NewFuelEntry) = withDomainErrors {
+        entry.validate()
+        syncLock.withLock {
+            val existing = requireNotNull(dao.entry(entryId)) { "This fueling no longer exists." }
+            require(existing.carId == entry.carId) { "This fueling belongs to another car." }
+            val duplicate = dao.onDate(entry.carId, entry.fuelDate)
+            require(duplicate == null || duplicate.id == entryId) {
+                "This car already has a record on that date."
+            }
+            val actor = session.uid ?: throw MileageException(MileageProblem.UNAUTHENTICATED)
+            require(existing.operation == "UPDATE" || existing.createdByUid == actor) {
+                "Sign in with the account that created this pending fueling."
+            }
+            dao.putEntries(
+                listOf(
+                    existing.copy(
+                        fuelDate = entry.fuelDate,
+                        odometerKm = entry.odometerKm,
+                        litersHundredths = entry.litersHundredths,
+                        totalPriceCents = entry.totalPriceCents,
+                        state = "PENDING",
+                        error = null,
+                        operation = if (existing.operation == "UPDATE") "UPDATE" else "EDIT_CREATE",
+                        pendingByUid = actor,
+                    )
+                )
+            )
+        }
+    }
+
+    private suspend fun upload(entry: EntryEntity): FuelDto {
+        val auth = session.authorization()
+        val input =
+            FuelInput(
+                entry.fuelDate,
+                entry.odometerKm,
+                entry.litersHundredths,
+                entry.totalPriceCents,
+            )
+        return when (entry.operation) {
+            "CREATE" -> api.create(auth, entry.carId, entry.id, input)
+            "UPDATE" -> api.update(auth, entry.carId, entry.id, input)
+            "EDIT_CREATE" ->
+                try {
+                    // The initial create may have reached the server before its response was lost.
+                    api.update(auth, entry.carId, entry.id, input)
+                } catch (error: HttpException) {
+                    if (error.code() != 404) throw error
+                    api.create(auth, entry.carId, entry.id, input)
+                }
+            else -> error("Unknown pending fueling operation.")
+        }
+    }
+
     override suspend fun sync(): Boolean = withDomainErrors {
         syncLock.withLock {
             var retry = false
             for (entry in dao.pending()) {
-                check(entry.createdByUid == session.uid) {
+                check((entry.pendingByUid ?: entry.createdByUid) == session.uid) {
                     "Sign in with the account that created pending entries."
                 }
                 try {
-                    val result =
-                        api.create(
-                            session.authorization(),
-                            entry.carId,
-                            entry.id,
-                            FuelInput(
-                                entry.fuelDate,
-                                entry.odometerKm,
-                                entry.litersHundredths,
-                                entry.totalPriceCents,
-                            ),
-                        )
+                    val result = upload(entry)
                     dao.putEntries(listOf(result.entity(entry.carId)))
                     refreshUnlocked(entry.carId)
                 } catch (error: HttpException) {

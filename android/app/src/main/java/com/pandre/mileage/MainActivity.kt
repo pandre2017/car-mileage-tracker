@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
                     app.refreshCarHistory,
                     app.addFuelEntry,
                     app.observeCarStatistics,
+                    app.editFuelEntry,
                     createSavedStateHandle(),
                 )
             }

@@ -12,6 +12,7 @@ import com.pandre.mileage.data.LocalDatabase
 import com.pandre.mileage.data.MileageApi
 import com.pandre.mileage.domain.MileageRepository
 import com.pandre.mileage.domain.usecase.AddFuelEntryUseCase
+import com.pandre.mileage.domain.usecase.EditFuelEntryUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarHistoryUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarStatisticsUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarsUseCase
@@ -44,6 +45,7 @@ class MileageApplication : Application(), Configuration.Provider {
     val refreshCarHistory by lazy {
         RefreshCarHistoryUseCase(repository, scheduler)
     }
+    val editFuelEntry by lazy { EditFuelEntryUseCase(repository, scheduler) }
     val addFuelEntry by lazy {
         AddFuelEntryUseCase(repository, scheduler)
     }
@@ -75,7 +77,7 @@ class MileageApplication : Application(), Configuration.Provider {
     private fun createRepository(): MileageRepository {
         val db =
             Room.databaseBuilder(this, LocalDatabase::class.java, "mileage.db")
-                .addMigrations(LocalDatabase.MIGRATION_1_2)
+                .addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3)
                 .build()
         val client = okhttp3.OkHttpClient.Builder().addInterceptor(ApiDiagnostics()).build()
         val api =

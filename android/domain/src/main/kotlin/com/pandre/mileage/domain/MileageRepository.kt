@@ -60,6 +60,8 @@ interface MileageRepository {
 
     suspend fun refresh(carId: String)
 
+    suspend fun edit(entryId: String, entry: NewFuelEntry)
+
     suspend fun add(entry: NewFuelEntry)
 
     suspend fun sync(): Boolean

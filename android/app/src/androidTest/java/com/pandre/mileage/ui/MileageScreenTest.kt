@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -30,6 +31,92 @@ class MileageScreenTest {
 
     private fun label(id: Int) =
         InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
+    @Test
+    fun recentFuelingOpensPrefilledDialogAndSaveRetainsIdentity() {
+        val state = mutableStateOf(historyState(6))
+        var submitted: List<String>? = null
+        editableContent(state) { submitted = it }
+        compose.onNodeWithText("2026-11-04 · 1000 km").performClick()
+        compose.onNodeWithText(label(R.string.edit_fueling)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.fuel_date)).assertTextContains("2026-11-04")
+        compose.onNodeWithText(label(R.string.odometer)).assertTextContains("1000")
+        compose.onNodeWithText(label(R.string.liters)).assertTextContains("40.00")
+        compose.onNodeWithText(label(R.string.total_paid)).assertTextContains("68.00")
+        compose.onNodeWithText(label(R.string.cancel)).performClick()
+        compose.runOnIdle { assertEquals(null, submitted) }
+        compose.onNodeWithText("2026-11-04 · 1000 km").performClick()
+        compose.onNodeWithText(label(R.string.fuel_date)).performTextReplacement("2026-11-05")
+        compose.onNodeWithText(label(R.string.odometer)).performTextReplacement("1600")
+        compose.onNodeWithText(label(R.string.liters)).performTextReplacement("45.25")
+        compose.onNodeWithText(label(R.string.total_paid)).performTextReplacement("80.15")
+        compose.onNodeWithText(label(R.string.save)).performClick()
+        compose.onNodeWithText(label(R.string.edit_fueling)).assertDoesNotExist()
+        compose.onNodeWithText("2026-11-05 · 1600 km").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf("2026-11-04", "2026-11-05", "1600", "45.25", "80.15"), submitted)
+            assertEquals(6, state.value.entries.size)
+        }
+        compose.onNodeWithText(label(R.string.add_fueling)).performClick()
+        compose.onNodeWithText(label(R.string.record_fueling)).assertIsDisplayed()
+    }
+
+    @Test
+    fun fullHistoryFuelingCanBeEditedWithoutLeavingHistory() {
+        val state = mutableStateOf(historyState(6))
+        editableContent(state) {}
+        compose.onNodeWithText(label(R.string.view_all_fuelings)).performClick()
+        compose
+            .onNodeWithTag("full-fuel-history")
+            .performScrollToNode(hasText("2025-11-01 · 1000 km"))
+        compose.onNodeWithText("2025-11-01 · 1000 km").performClick()
+        compose.onNodeWithText(label(R.string.fuel_date)).assertTextContains("2025-11-01")
+        compose.onNodeWithText(label(R.string.fuel_date)).performTextReplacement("2025-12-01")
+        compose.onNodeWithText(label(R.string.save)).performClick()
+        compose.onNodeWithText(label(R.string.fuel_history_title)).assertIsDisplayed()
+        compose
+            .onNodeWithTag("full-fuel-history")
+            .performScrollToNode(hasText("2025-12-01 · 1000 km"))
+        compose.onNodeWithText("2025-12-01 · 1000 km").assertIsDisplayed()
+    }
+
+    private fun editableContent(
+        state: androidx.compose.runtime.MutableState<MileageUiState>,
+        onSaved: (List<String>) -> Unit,
+    ) {
+        compose.setContent {
+            MileageContent(
+                state.value,
+                true,
+                onSignIn = {},
+                onLoadCars = {},
+                onSelectCar = {},
+                onRefresh = {},
+                onOpenEntry = {
+                    state.value = state.value.copy(editing = true, editingEntry = null)
+                },
+                onDismissEntry = {
+                    state.value = state.value.copy(editing = false, editingEntry = null)
+                },
+                onEditEntry = { state.value = state.value.copy(editing = true, editingEntry = it) },
+                onSave = { date, odometer, liters, total ->
+                    val entry = requireNotNull(state.value.editingEntry)
+                    onSaved(listOf(entry.id, date, odometer, liters, total))
+                    state.value =
+                        state.value.copy(
+                            editing = false,
+                            editingEntry = null,
+                            entries =
+                                state.value.entries.map {
+                                    if (it.id == entry.id)
+                                        it.copy(fuelDate = date, odometerKm = odometer.toLong())
+                                    else it
+                                },
+                        )
+                },
+            )
+        }
+    }
 
     @Test
     fun statisticsShowEstimatesAndPendingCaveat() {

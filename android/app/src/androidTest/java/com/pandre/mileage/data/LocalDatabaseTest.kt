@@ -32,16 +32,26 @@ class LocalDatabaseTest {
                 "INSERT INTO entries VALUES ('pending', 'car', '2026-11-01', 1000, 4000, 6800, 'driver', 'PENDING', NULL)"
             )
             old.execSQL("INSERT INTO refreshes VALUES ('car', 1234)")
+            old.execSQL(
+                "INSERT INTO entries VALUES ('synced', 'car', '2026-10-01', 500, 4000, 6800, 'spouse', 'SYNCED', NULL)"
+            )
+            old.execSQL(
+                "INSERT INTO entries VALUES ('failed', 'car', '2026-10-02', 600, 4000, 6800, 'driver', 'FAILED', 'Rejected')"
+            )
             old.version = 1
         }
         val db =
             Room.databaseBuilder(context, LocalDatabase::class.java, name)
-                .addMigrations(LocalDatabase.MIGRATION_1_2)
+                .addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3)
                 .build()
         try {
             val dao = db.dao()
             assertEquals(CarEntity("car", "Family car"), dao.cars().first().single())
             assertEquals("pending", dao.pending().single().id)
+            assertEquals("CREATE", dao.entry("pending")?.operation)
+            assertEquals("CREATE", dao.entry("failed")?.operation)
+            assertEquals("UPDATE", dao.entry("synced")?.operation)
+            assertEquals("spouse", dao.entry("synced")?.createdByUid)
             assertEquals(1234L, dao.refreshed("car").first()?.refreshedAt)
             dao.replaceCars(listOf(CarEntity("car", "Family car", 650)))
             assertEquals(650L, dao.cars().first().single().estimatedFullTankRangeKm)
@@ -75,7 +85,7 @@ class LocalDatabaseTest {
             dao.replaceHistory("car", listOf(entry("pending", "SYNCED")))
             val rows = dao.entries("car").first()
             assertEquals(2, rows.size)
-            assertEquals("SYNCED", rows.first { it.id == "pending" }.state)
+            assertEquals("PENDING", rows.first { it.id == "pending" }.state)
         } finally {
             db.close()
         }

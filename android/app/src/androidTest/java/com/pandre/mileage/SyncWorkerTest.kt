@@ -76,5 +76,8 @@ private class SyncFixture : MileageRepository {
 
     override suspend fun refresh(carId: String) = error("Not used")
 
+    override suspend fun edit(entryId: String, entry: NewFuelEntry) =
+        error("Not used in sync fixture")
+
     override suspend fun add(entry: NewFuelEntry) = error("Not used")
 }

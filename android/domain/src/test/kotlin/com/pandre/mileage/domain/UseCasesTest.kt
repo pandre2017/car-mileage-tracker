@@ -1,6 +1,7 @@
 package com.pandre.mileage.domain
 
 import com.pandre.mileage.domain.usecase.AddFuelEntryUseCase
+import com.pandre.mileage.domain.usecase.EditFuelEntryUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarHistoryUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarStatisticsUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarsUseCase
@@ -25,6 +26,27 @@ class UseCasesTest {
 
     private val scheduler = SyncScheduler { events += "schedule" }
     private val input = NewFuelEntry("car", "2026-11-01", 1200, 4237, 7520)
+
+    @Test
+    fun editValidatesAndSchedulesOnlyAfterSuccessfulLocalWrite() = runTest {
+        val edit = EditFuelEntryUseCase(repository, scheduler)
+        edit("existing", input)
+        assertEquals(listOf("edit:existing", "schedule"), events)
+        events.clear()
+        for (invalid in listOf(input.copy(litersHundredths = 0), input.copy(carId = ""))) {
+            try {
+                edit("existing", invalid)
+                fail("Expected validation")
+            } catch (expected: IllegalArgumentException) {}
+        }
+        assertTrue(events.isEmpty())
+        repository.failure = MileageException(MileageProblem.CONNECTION)
+        try {
+            edit("existing", input)
+            fail("Expected failure")
+        } catch (expected: MileageException) {}
+        assertTrue(events.isEmpty())
+    }
 
     @Test
     fun statisticsUseCaseReadsSelectedCarRangeAndHistory() = runTest {
@@ -159,6 +181,12 @@ private class RecordingRepository : MileageRepository {
     override suspend fun refresh(carId: String) {
         failure?.let { throw it }
         events += "history:$carId"
+    }
+
+    override suspend fun edit(entryId: String, entry: NewFuelEntry) {
+        failure?.let { throw it }
+        events += "edit:$entryId"
+        saved = entry
     }
 
     override suspend fun add(entry: NewFuelEntry) {

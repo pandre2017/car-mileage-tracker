@@ -189,7 +189,7 @@ Acceptance examples:
 
 ## Deferred features
 
-Entry editing/deletion in the app, invitations, role management, realtime updates, pagination, charts, fuel-consumption estimates, additional currencies/units, multiple accounts per installation, and collaborative edit conflict resolution are outside this initial release.
+Entry deletion in the app, invitations, role management, realtime updates, pagination, charts, fuel-consumption estimates, additional currencies/units, multiple accounts per installation, and collaborative edit conflict resolution are outside this initial release.
 
 ## Reference material used
 
@@ -220,3 +220,5 @@ Current platform references:
 - [VS Code Node.js debugging](https://code.visualstudio.com/docs/nodejs/nodejs-debugging)
 - [VS Code TypeScript debugging](https://code.visualstudio.com/docs/typescript/typescript-debugging)
 - [Firestore server SDK authorization](https://firebase.google.com/docs/firestore/security/rules-conditions)
+
+Fueling editing has since been implemented; see [editing behavior and synchronization](docs/FUELING_EDITS.md).

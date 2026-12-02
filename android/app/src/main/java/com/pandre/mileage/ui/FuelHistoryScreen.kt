@@ -35,7 +35,12 @@ internal fun groupFuelHistory(entries: List<FuelEntry>): Map<YearMonth, List<Fue
     sortFuelHistory(entries).groupBy { YearMonth.parse(it.fuelDate.take(7)) }
 
 @Composable
-fun FuelHistoryScreen(carName: String, entries: List<FuelEntry>, onBack: () -> Unit) {
+fun FuelHistoryScreen(
+    carName: String,
+    entries: List<FuelEntry>,
+    onBack: () -> Unit,
+    onEditEntry: (FuelEntry) -> Unit = {},
+) {
     val groups = remember(entries) { groupFuelHistory(entries) }
     val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
     MaterialTheme {
@@ -62,7 +67,9 @@ fun FuelHistoryScreen(carName: String, entries: List<FuelEntry>, onBack: () -> U
                                 style = MaterialTheme.typography.titleLarge,
                             )
                         }
-                        items(monthEntries, key = { "entry-${it.id}" }) { FuelEntryCard(it) }
+                        items(monthEntries, key = { "entry-${it.id}" }) { entry ->
+                            FuelEntryCard(entry, onClick = { onEditEntry(entry) })
+                        }
                     }
                 }
             }
@@ -71,8 +78,8 @@ fun FuelHistoryScreen(carName: String, entries: List<FuelEntry>, onBack: () -> U
 }
 
 @Composable
-internal fun FuelEntryCard(entry: FuelEntry) {
-    Card(Modifier.fillMaxWidth()) {
+internal fun FuelEntryCard(entry: FuelEntry, onClick: () -> Unit = {}) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 stringResource(R.string.entry_heading, entry.fuelDate, entry.odometerKm),

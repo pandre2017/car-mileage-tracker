@@ -8,6 +8,7 @@
     <string name="no_cars">No shared cars yet. Ask the administrator to provision them.</string>
     <string name="add_fueling">Add fueling</string>
     <string name="no_entries">No fuel records. Add your first fueling.</string>
+    <string name="edit_fueling">Edit fueling</string>
     <string name="record_fueling">Record fueling</string>
     <string name="fuel_date">Date · YYYY-MM-DD</string>
     <string name="odometer">Odometer · km</string>

@@ -74,7 +74,8 @@ fun MileageScreen(
         onRefresh = model::refresh,
         onOpenEntry = model::openEntry,
         onDismissEntry = model::dismissEntry,
-        onSave = model::add,
+        onSave = model::save,
+        onEditEntry = model::editEntry,
     )
 }
 
@@ -90,6 +91,7 @@ fun MileageContent(
     onOpenEntry: () -> Unit,
     onDismissEntry: () -> Unit,
     onSave: (String, String, String, String) -> Unit,
+    onEditEntry: (FuelEntry) -> Unit = {},
 ) {
     val cars = state.cars
     val selected = state.selectedCarId
@@ -99,13 +101,17 @@ fun MileageContent(
     val busy = state.loading
     val blocked = state.blocked
     val historyVisible = showingHistory && signedIn && !blocked && selected != null
-    BackHandler(enabled = historyVisible) { showingHistory = false }
+    BackHandler(enabled = historyVisible && !state.editing) { showingHistory = false }
     if (historyVisible) {
-        FuelHistoryScreen(
-            carName = cars.firstOrNull { it.id == selected }?.displayName.orEmpty(),
-            entries = entries,
-            onBack = { showingHistory = false },
-        )
+        MaterialTheme {
+            FuelHistoryScreen(
+                carName = cars.firstOrNull { it.id == selected }?.displayName.orEmpty(),
+                entries = entries,
+                onBack = { showingHistory = false },
+                onEditEntry = onEditEntry,
+            )
+            EntryDialog(state, onDismissEntry, onSave)
+        }
         return
     }
     MaterialTheme {
@@ -183,16 +189,25 @@ fun MileageContent(
                             modifier = Modifier.weight(1f),
                         ) {
                             items(entries.take(5), key = { it.id }) { entry ->
-                                FuelEntryCard(entry)
+                                FuelEntryCard(entry, onClick = { onEditEntry(entry) })
                             }
                         }
                     }
                 }
             }
-            if (state.editing)
-                FuelDialog(busy, message, onDismiss = onDismissEntry, onSave = onSave)
+            EntryDialog(state, onDismissEntry, onSave)
         }
     }
+}
+
+@Composable
+private fun EntryDialog(
+    state: MileageUiState,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit,
+) {
+    if (state.editing)
+        FuelDialog(state.loading, state.message, onDismiss, onSave, state.editingEntry)
 }
 
 @Composable
@@ -201,20 +216,39 @@ private fun FuelDialog(
     error: String?,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String) -> Unit,
+    initialEntry: FuelEntry? = null,
 ) {
-    var date by rememberSaveable {
-        mutableStateOf(LocalDate.now(ZoneId.of("Europe/Lisbon")).toString())
-    }
-    var odometer by rememberSaveable { mutableStateOf("") }
-    var liters by rememberSaveable { mutableStateOf("") }
-    var total by rememberSaveable { mutableStateOf("") }
+    var date by
+        rememberSaveable(initialEntry?.id) {
+            mutableStateOf(
+                initialEntry?.fuelDate ?: LocalDate.now(ZoneId.of("Europe/Lisbon")).toString()
+            )
+        }
+    var odometer by
+        rememberSaveable(initialEntry?.id) {
+            mutableStateOf(initialEntry?.odometerKm?.toString().orEmpty())
+        }
+    var liters by
+        rememberSaveable(initialEntry?.id) {
+            mutableStateOf(initialEntry?.let { Amounts.decimal(it.litersHundredths) }.orEmpty())
+        }
+    var total by
+        rememberSaveable(initialEntry?.id) {
+            mutableStateOf(initialEntry?.let { Amounts.decimal(it.totalPriceCents) }.orEmpty())
+        }
     val price = runCatching {
         Amounts.unitPrice(Amounts.parseHundredths(total), Amounts.parseHundredths(liters))
     }
         .getOrDefault("—")
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.record_fueling)) },
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = {
+            Text(
+                stringResource(
+                    if (initialEntry == null) R.string.record_fueling else R.string.edit_fueling
+                )
+            )
+        },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -257,7 +291,9 @@ private fun FuelDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.cancel))
+            }
         },
     )
 }
@@ -267,6 +303,20 @@ private fun FuelDialog(
 private fun FuelDialogPreview() {
     MaterialTheme {
         FuelDialog(busy = false, error = null, onDismiss = {}, onSave = { _, _, _, _ -> })
+    }
+}
+
+@Preview(name = "Edit fueling", group = "Fueling", showBackground = true)
+@Composable
+private fun EditFuelDialogPreview() {
+    MaterialTheme {
+        FuelDialog(
+            false,
+            null,
+            onDismiss = {},
+            onSave = { _, _, _, _ -> },
+            initialEntry = previewEntry("edit-preview", "2026-11-10", 54200, SyncStatus.SYNCED),
+        )
     }
 }
 

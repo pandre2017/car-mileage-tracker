@@ -11,6 +11,7 @@ import com.pandre.mileage.domain.NewFuelEntry
 import com.pandre.mileage.domain.SyncScheduler
 import com.pandre.mileage.domain.SyncStatus
 import com.pandre.mileage.domain.usecase.AddFuelEntryUseCase
+import com.pandre.mileage.domain.usecase.EditFuelEntryUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarHistoryUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarStatisticsUseCase
 import com.pandre.mileage.domain.usecase.ObserveCarsUseCase
@@ -52,6 +53,30 @@ class MileageViewModelTest {
         store.clear()
         Dispatchers.resetMain()
     }
+
+    @Test
+    fun editingRoutesSaveToExistingIdentityAndCancelDoesNotWrite() =
+        runTest(dispatcher) {
+            val repository = FakeMileageRepository()
+            val model = model(repository)
+            model.load()
+            model.select("a")
+            advanceUntilIdle()
+            val entry = model.state.value.entries.single()
+            model.editEntry(entry)
+            assertEquals(entry, model.state.value.editingEntry)
+            model.dismissEntry()
+            assertNull(repository.edited)
+            model.editEntry(entry)
+            model.save("2026-11-02", "1400", "40.00", "70.00")
+            advanceUntilIdle()
+            assertEquals(entry.id, repository.edited?.first)
+            assertEquals(4000L, repository.edited?.second?.litersHundredths)
+            assertNull(repository.added)
+            assertFalse(model.state.value.editing)
+            model.openEntry()
+            assertNull(model.state.value.editingEntry)
+        }
 
     @Test
     fun selectedCarStatisticsUpdateWhenRangeIsLoadedAndResetForAnotherCar() =
@@ -113,13 +138,13 @@ class MileageViewModelTest {
             model.select("a")
             advanceUntilIdle()
             model.openEntry()
-            model.add("2026-11-01", "1200", "1.234", "75.20")
+            model.save("2026-11-01", "1200", "1.234", "75.20")
             advanceUntilIdle()
             assertTrue(model.state.value.editing)
             assertNotNull(model.state.value.message)
             assertNull(repository.added)
             val baseline = scheduled
-            model.add("2026-11-01", "1200", "42,37", "75.20")
+            model.save("2026-11-01", "1200", "42,37", "75.20")
             advanceUntilIdle()
             assertFalse(model.state.value.editing)
             assertEquals(4237L, repository.added?.litersHundredths)
@@ -169,6 +194,7 @@ class MileageViewModelTest {
             RefreshCarHistoryUseCase(repository, scheduler),
             AddFuelEntryUseCase(repository, scheduler),
             ObserveCarStatisticsUseCase(repository),
+            EditFuelEntryUseCase(repository, scheduler),
             saved,
         )
 }
@@ -178,6 +204,7 @@ private class FakeMileageRepository : MileageRepository {
     var blockFirstRefresh = false
     var firstRefreshCancelled = false
     var added: NewFuelEntry? = null
+    var edited: Pair<String, NewFuelEntry>? = null
     private val cars = MutableStateFlow(emptyList<Car>())
 
     override fun observeCars() = cars.asStateFlow()
@@ -204,6 +231,10 @@ private class FakeMileageRepository : MileageRepository {
                 firstRefreshCancelled = true
             }
         }
+    }
+
+    override suspend fun edit(entryId: String, entry: NewFuelEntry) {
+        edited = entryId to entry
     }
 
     override suspend fun add(entry: NewFuelEntry) {

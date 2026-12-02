@@ -3,6 +3,7 @@ package com.pandre.mileage.data
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.PUT
 import retrofit2.http.Path
 
@@ -40,6 +41,7 @@ data class FuelDto(
             totalPriceCents,
             createdByUid,
             "SYNCED",
+            operation = "UPDATE",
         )
 }
 
@@ -53,6 +55,14 @@ interface MileageApi {
         @Header("Authorization") auth: String,
         @Path("carId") carId: String,
     ): List<FuelDto>
+
+    @PATCH("v1/cars/{carId}/fuel-entries/{id}")
+    suspend fun update(
+        @Header("Authorization") auth: String,
+        @Path("carId") carId: String,
+        @Path("id") id: String,
+        @Body input: FuelInput,
+    ): FuelDto
 
     @PUT("v1/cars/{carId}/fuel-entries/{id}")
     suspend fun create(
