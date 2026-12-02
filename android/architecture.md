@@ -108,7 +108,7 @@ The repository stays private to the composition root. Presentation receives appl
 
 ### ViewModel injection
 
-[MainActivity](app/src/main/java/com/pandre/mileage/MainActivity.kt) uses `viewModelFactory` and `initializer` to pass the six observation/refresh/save UseCases and `SavedStateHandle` into `MileageViewModel`. The ViewModel never retrieves the Application, DAO, Retrofit client, or WorkManager.
+[MainActivity](app/src/main/java/com/pandre/mileage/MainActivity.kt) uses `viewModelFactory` and `initializer` to pass the observation/refresh/save/edit UseCases and `SavedStateHandle` into `MileageViewModel`. The ViewModel never retrieves the Application, DAO, Retrofit client, or WorkManager.
 
 The Activity accesses application-scoped dependencies at the composition boundary. That lookup is kept out of business and presentation classes.
 
@@ -137,6 +137,7 @@ The project uses manual constructor injection without Hilt, Dagger, or Koin. Wir
 | `RefreshCarsUseCase` | Refreshes cars, then schedules pending-upload recovery after success |
 | `RefreshCarHistoryUseCase` | Validates car identity, refreshes its history, then schedules upload recovery |
 | `AddFuelEntryUseCase` | Validates car identity and input, saves locally, then schedules upload |
+| `EditFuelEntryUseCase` | Validates the existing identity and replacement input, saves the local edit, then schedules upload |
 | `SyncPendingFuelEntriesUseCase` | Invokes synchronization and returns explicit `COMPLETE` or `RETRY` outcomes |
 
 Simple observation wrappers are intentional: this project demonstrates a consistent application boundary even for actions with little orchestration. UseCases do not duplicate HTTP requests or Room queries. Persistence, source selection and cache policy remain repository responsibilities.
@@ -214,3 +215,9 @@ Connected tests use an API 36 emulator. See [verification history](../docs/IMPLE
 ## Fueling statistics
 
 `ObserveCarStatisticsUseCase` combines the selected car configuration and cached entries, using pure Kotlin `CarStatistics` calculations. `MileageViewModel` receives it through constructor injection and resets statistics when switching cars. Compose renders the returned estimates without reading repositories or calculating business formulas. Room migration 1 → 2 adds the nullable initial range column without destroying pending records. See [statistics behavior and provisioning](../docs/CAR_STATISTICS.md) for formulas and assumptions.
+
+## Editing existing fuelings
+
+Cards in both lists forward their entry to the ViewModel, which stores the selected edit snapshot in UI state. The shared dialog initializes its saveable fields from that snapshot. Save invokes `EditFuelEntryUseCase` for existing entries and `AddFuelEntryUseCase` for new entries. Both schedule background synchronization after successful persistence.
+
+Room migration 2 → 3 preserves all rows and adds pending-write operation and actor fields. Server-backed rows become update operations; pending/failed creates retain create semantics. The original creator is preserved even when another car member edits. Refresh overlays pending and failed local changes instead of overwriting them with server history. See [fueling edit behavior](../docs/FUELING_EDITS.md) for retry and deployment details.

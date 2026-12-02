@@ -79,6 +79,42 @@ export class FirestoreStore implements Store {
       );
     });
   }
+  async update(uid: string, carId: string, id: string, input: FuelInput) {
+    return this.db.runTransaction(async (tx) => {
+      const user = await tx.get(this.db.doc(`users/${uid}`));
+      const car = await tx.get(this.db.doc(`cars/${carId}`));
+      member(user, car, uid);
+      const ref = this.db.doc(`cars/${carId}/fuelEntries/${id}`);
+      const existing = await tx.get(ref);
+      if (!existing.exists)
+        throw new ApiError(
+          404,
+          "ENTRY_NOT_FOUND",
+          "This fueling no longer exists.",
+        );
+      const current = { ...existing.data(), id } as Entry;
+      const history = await tx.get(
+        this.db.collection(`cars/${carId}/fuelEntries`).orderBy("fuelDate"),
+      );
+      validateHistory(
+        input,
+        history.docs
+          .filter((doc) => doc.id !== id)
+          .map((doc) => ({ ...doc.data(), id: doc.id }) as Entry),
+      );
+      // A retry of an acknowledged edit is a no-op, including its audit metadata.
+      if (sameInput(current, input, current.createdByUid)) return current;
+      const entry: Entry = {
+        ...current,
+        ...input,
+        updatedAt: new Date().toISOString(),
+        updatedByUid: uid,
+      };
+      tx.set(ref, entry);
+      tx.update(car.ref, { revision: Number(car.data()?.revision ?? 0) + 1 });
+      return entry;
+    });
+  }
   async create(uid: string, carId: string, id: string, input: FuelInput) {
     return this.db.runTransaction(async (tx) => {
       const user = await tx.get(this.db.doc(`users/${uid}`));

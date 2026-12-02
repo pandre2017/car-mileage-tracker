@@ -40,6 +40,8 @@ const schema = z.object({
           id: z.uuid(),
           createdByUid: z.string(),
           createdAt: z.iso.datetime(),
+          updatedAt: z.iso.datetime().optional(),
+          updatedByUid: z.string().optional(),
         }),
       ),
     }),

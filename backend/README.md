@@ -85,3 +85,7 @@ GCLOUD_PROJECT=EMPTY_TARGET_PROJECT npm run backup -- restore /secure/path/milea
 ```
 
 Export creates a new file with restricted permissions and refuses to overwrite it. Restore validates the file and requires empty user/car collections; it never replaces existing records. Stop the API while restoring. Restoration is sequential, so an interrupted restore may leave partial data; inspect the target before retrying. Firebase Authentication accounts are separate from Firestore and must exist with the same UIDs. Cloud Firestore managed backup/export features can incur charges.
+
+## Editing fuelings
+
+`PATCH /v1/cars/{carId}/fuel-entries/{entryId}` accepts the same complete body as creation. Any enabled member of the shared car may edit. The record ID, creator, and creation time are preserved; `updatedAt` and `updatedByUid` record changes. Identical retries are no-ops. Date uniqueness and odometer ordering are validated against the other records inside the same car transaction. Missing entries return 404. See [edit behavior and rollout](../docs/FUELING_EDITS.md).

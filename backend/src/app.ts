@@ -75,6 +75,16 @@ export function createApp(
     );
     res.status(result.created ? 201 : 200).json(result.entry);
   });
+  app.patch("/v1/cars/:carId/fuel-entries/:entryId", async (req, res) => {
+    res.json(
+      await store.update(
+        res.locals.uid,
+        pathId.parse(req.params.carId),
+        z.uuid().parse(req.params.entryId),
+        inputSchema.parse(req.body),
+      ),
+    );
+  });
   app.use((_req, _res, next) =>
     next(new ApiError(404, "NOT_FOUND", "Endpoint not found.")),
   );

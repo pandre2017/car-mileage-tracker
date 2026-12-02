@@ -10,6 +10,9 @@ const store: Store = {
   },
   cars: async () => [],
   history: async () => [],
+  update: async () => {
+    throw new Error("not used");
+  },
   create: async () => {
     throw new Error("not used");
   },
@@ -75,4 +78,56 @@ test("server errors correlate logs without exposing internal details", async () 
   } finally {
     console.error = original;
   }
+});
+
+test("edit endpoint validates identity and input then forwards stable record ID", async () => {
+  const id = "a4f5a2ed-4f2c-4ae3-9377-15342b3b258d";
+  const input = {
+    fuelDate: "2026-11-04",
+    odometerKm: 1600,
+    litersHundredths: 4000,
+    totalPriceCents: 7000,
+  };
+  const editing = createApp(
+    {
+      ...store,
+      update: async (uid, carId, entryId, fields) => {
+        assert.equal(uid, "allowed");
+        assert.equal(carId, "car");
+        assert.equal(entryId, id);
+        assert.deepEqual(fields, input);
+        return {
+          ...fields,
+          id: entryId,
+          createdByUid: "spouse",
+          createdAt: "2026-11-01T10:00:00Z",
+        };
+      },
+    },
+    async (token) => token,
+  );
+  assert.equal(
+    (
+      await request(editing)
+        .patch(`/v1/cars/car/fuel-entries/${id}`)
+        .send(input)
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await request(editing)
+        .patch(`/v1/cars/car/fuel-entries/${id}`)
+        .auth("allowed", { type: "bearer" })
+        .send({ ...input, litersHundredths: 0 })
+    ).status,
+    400,
+  );
+  const result = await request(editing)
+    .patch(`/v1/cars/car/fuel-entries/${id}`)
+    .auth("allowed", { type: "bearer" })
+    .send(input);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.id, id);
+  assert.equal(result.body.createdByUid, "spouse");
 });

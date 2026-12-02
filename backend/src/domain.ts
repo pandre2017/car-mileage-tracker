@@ -31,6 +31,8 @@ export type Entry = FuelInput & {
   id: string;
   createdByUid: string;
   createdAt: string;
+  updatedAt?: string;
+  updatedByUid?: string;
 };
 export type Profile = { uid: string; displayName: string; email: string };
 export const estimatedRangeSchema = z
@@ -86,6 +88,12 @@ export interface Store {
   profile(uid: string): Promise<Profile>;
   cars(uid: string): Promise<Car[]>;
   history(uid: string, carId: string): Promise<Entry[]>;
+  update(
+    uid: string,
+    carId: string,
+    id: string,
+    input: FuelInput,
+  ): Promise<Entry>;
   create(
     uid: string,
     carId: string,
